@@ -1,0 +1,25 @@
+Copyright (c) 2026 Jeel Swami
+
+This project, meaning the texts, the figures, the analysis code and the
+result tables in this repository, is licensed under the Creative Commons
+Attribution-NonCommercial 4.0 International licence (CC BY-NC 4.0).
+
+In plain words:
+
+1. You may read, share and adapt this work for study, teaching and
+   research, free of charge, provided you credit Jeel Swami and link to
+   this repository.
+
+2. Commercial use of any part of this work requires prior written
+   permission. Please ask by opening an issue at
+   https://github.com/JeelSwami/battery-arbitrage-backtest/issues.
+
+3. The price data in data/ is not mine. It is published by the
+   Bundesnetzagentur on SMARD.de under CC BY 4.0 and was retrieved
+   through the Energy-Charts API of Fraunhofer ISE. If you reuse that
+   data, credit "Bundesnetzagentur | SMARD.de" as its origin.
+
+Full licence text: https://creativecommons.org/licenses/by-nc/4.0/
+
+This is educational research. It is not investment advice and not an
+investment recommendation.
