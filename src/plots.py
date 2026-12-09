@@ -79,8 +79,11 @@ def forecast_calibration() -> None:
                                   gridspec_kw={"height_ratios": [4, 1], "hspace": 0.1})
     ax.plot([0, 1], [0, 1], color=MUTED, linewidth=1, linestyle=(0, (4, 3)))
     ax.annotate("perfect calibration", (0.985, 0.93), ha="right", va="top", fontsize=8.5, color=INK2)
+    ax.vlines(t["mean_forecast"], t["observed_lo95"], t["observed_hi95"], color=BLUE, linewidth=1.5, alpha=0.55)
     ax.plot(t["mean_forecast"], t["observed_frequency"], color=BLUE, linewidth=2,
             marker="o", markersize=7, markeredgecolor=SURFACE, markeredgewidth=1.5)
+    ax.annotate("bars: 95 % interval of the observed share", (0.02, 0.97), ha="left", va="top",
+                fontsize=8.5, color=INK2)
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.set_ylabel("Observed share of negative prices")
@@ -102,27 +105,30 @@ def forecast_calibration() -> None:
 
 
 def forecast_skill_by_year() -> None:
-    """Brier skill score of the frequency forecast against climatology, with 95 % intervals."""
+    """Brier skill score of the frequency forecast against both references, with 95 % intervals."""
     s = pd.read_csv(RESULTS / "forecast_scores.csv")
     s = s[(s["forecast"] == "frequency") & (s["period"] != "2020-2025")]
     x = np.arange(len(s))
-    skill = s["skill_vs_climatology"].to_numpy()
-    lo, hi = s["skill_lo95"].to_numpy(), s["skill_hi95"].to_numpy()
-    fig, ax = plt.subplots(figsize=(8.2, 4.2))
+    series = [("clim", "against climatology (one rate for all hours)", BLUE, -0.09),
+              ("hourly", "against hourly climatology (by hour and day type)", ORANGE, 0.09)]
+    fig, ax = plt.subplots(figsize=(8.2, 4.4))
     ax.axhline(0, color=MUTED, linewidth=1)
-    ax.vlines(x, lo, hi, color=BLUE, linewidth=2)
-    ax.plot(x, skill, linestyle="none", marker="o", markersize=8, color=BLUE,
-            markeredgecolor=SURFACE, markeredgewidth=1.5)
-    ax.annotate(f"{skill[-1]:.2f}", (x[-1], skill[-1]), xytext=(10, 0), textcoords="offset points",
-                va="center", fontsize=8.5, color=INK2)
-    ax.annotate("no better than climatology", (x[-1] - 0.5, 0), xytext=(0, -11),
+    for tag, label, colour, shift in series:
+        skill = s[f"skill_vs_{tag}"].to_numpy()
+        ax.vlines(x + shift, s[f"lo95_vs_{tag}"], s[f"hi95_vs_{tag}"], color=colour, linewidth=2)
+        ax.plot(x + shift, skill, linestyle="none", marker="o", markersize=8, color=colour,
+                markeredgecolor=SURFACE, markeredgewidth=1.5, label=label)
+        ax.annotate(f"{skill[-1]:.2f}", (x[-1] + shift, skill[-1]), xytext=(9, 0), textcoords="offset points",
+                    va="center", fontsize=8.5, color=INK2)
+    ax.annotate("no better than the reference", (x[-1] - 0.5, 0), xytext=(0, -11),
                 textcoords="offset points", ha="center", fontsize=8.5, color=INK2)
     ax.set_xticks(x, s["period"])
-    ax.set_xlim(-0.5, len(s) - 0.5)
-    ax.set_ylabel("Brier skill score against climatology")
+    ax.set_xlim(-0.5, len(s) - 0.4)
+    ax.set_ylabel("Brier skill score")
     ax.set_title("Skill of the frequency forecast by year, with 95 % intervals",
                  loc="left", fontsize=11, color=INK)
     ax.grid(axis="x", visible=False)
+    ax.legend(frameon=False, fontsize=8.5, loc="upper left")
     fig.tight_layout()
     fig.savefig(FIGS / "fig4_forecast_skill_by_year.png")
     plt.close(fig)

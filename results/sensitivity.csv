@@ -1,0 +1,9 @@
+case,year,round_trip_efficiency,max_cycles,perfect_foresight_eur,persistence_eur,capture_ratio
+base case,2019,0.86,2.0,18858,12499,0.663
+base case,2025,0.86,2.0,86061,72657,0.844
+efficiency 80 %,2019,0.8,2.0,15844,8915,0.563
+efficiency 80 %,2025,0.8,2.0,77883,64437,0.827
+efficiency 92 %,2019,0.92,2.0,22063,15998,0.725
+efficiency 92 %,2025,0.92,2.0,94291,80943,0.858
+one cycle a day,2019,0.86,1.0,15997,9606,0.6
+one cycle a day,2025,0.86,1.0,73118,62965,0.861

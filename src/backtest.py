@@ -30,10 +30,15 @@ MAX_CYCLES = 2.0
 
 
 def load_prices(year: int) -> pd.Series:
-    """Hourly day-ahead prices in local time (15-minute prices are averaged)."""
+    """Hourly day-ahead prices in local time.
+
+    From 1 October 2025 the auction clears in 15-minute steps. Those prices are
+    averaged to hours and rounded to the cent, which is how SMARD publishes its
+    hourly series. Without the rounding, three hours of 2025 whose four
+    quarter-hour prices average -0.0025 EUR/MWh would count as negative."""
     df = pd.read_csv(DATA / f"day_ahead_DE-LU_{year}.csv", parse_dates=["time_utc"])
     s = df.set_index("time_utc")["price_eur_mwh"]
-    s = s.resample("1h").mean().dropna()
+    s = s.resample("1h").mean().dropna().round(2)
     s.index = s.index.tz_convert("Europe/Berlin")
     return s[s.index.year == year]
 
@@ -114,6 +119,29 @@ def backtest_year(year: int) -> dict:
     }
 
 
+def sensitivity(years=(2019, 2025)) -> pd.DataFrame:
+    """Perfect-foresight revenue and persistence capture under other battery assumptions."""
+    cases = [("base case", ETA_RT, MAX_CYCLES), ("efficiency 80 %", 0.80, MAX_CYCLES),
+             ("efficiency 92 %", 0.92, MAX_CYCLES), ("one cycle a day", ETA_RT, 1.0)]
+    rows = []
+    for label, eta, cycles in cases:
+        for year in years:
+            prices = load_prices(year)
+            perfect = persistence = 0.0
+            previous = None
+            for _, day in prices.groupby(prices.index.date):
+                p = day.to_numpy()
+                c, d = optimise_day(p, eta_rt=eta, max_cycles=cycles)
+                perfect += revenue(p, c, d)
+                if previous is not None and len(previous[0]) == 24 and len(p) == 24:
+                    persistence += revenue(p, *previous)
+                previous = (c, d)
+            rows.append({"case": label, "year": year, "round_trip_efficiency": eta, "max_cycles": cycles,
+                         "perfect_foresight_eur": round(perfect), "persistence_eur": round(persistence),
+                         "capture_ratio": round(persistence / perfect, 3)})
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
     RESULTS.mkdir(exist_ok=True)
     rows = [backtest_year(y) for y in YEARS]
@@ -125,6 +153,11 @@ def main() -> None:
     profile = pd.DataFrame({y: load_prices(y).groupby(lambda t: t.hour).mean() for y in YEARS})
     profile.index.name = "hour"
     profile.round(2).to_csv(RESULTS / "hourly_profile.csv")
+
+    sens = sensitivity()
+    sens.to_csv(RESULTS / "sensitivity.csv", index=False)
+    print("\nSensitivity to the battery assumptions\n")
+    print(sens.to_string(index=False))
 
 
 if __name__ == "__main__":

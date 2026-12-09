@@ -6,7 +6,11 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
-from backtest import clock_schedule, optimise_day, revenue  # noqa: E402
+from backtest import clock_schedule, load_prices, optimise_day, revenue  # noqa: E402
+
+# Hours with a negative day-ahead price as published by the Bundesnetzagentur
+# in its annual press releases on SMARD data.
+PUBLISHED_NEGATIVE_HOURS = {2019: 211, 2020: 298, 2021: 139, 2022: 69, 2023: 301, 2024: 457, 2025: 573}
 
 
 def test_flat_prices_earn_nothing():
@@ -45,6 +49,11 @@ def test_state_of_charge_stays_within_limits():
     assert soc.min() > -1e-6 and soc.max() < 2.0 + 1e-6
 
 
+def test_negative_hours_match_the_published_counts():
+    for year, published in PUBLISHED_NEGATIVE_HOURS.items():
+        assert int((load_prices(year) < 0).sum()) == published, year
+
+
 def test_optimum_beats_clock_rule():
     rng = np.random.default_rng(1)
     p = rng.normal(60, 40, 24)
@@ -58,4 +67,5 @@ if __name__ == "__main__":
     for t in tests:
         t()
         print("ok  ", t.__name__)
+    print(len(tests), "tests passed")
     print(f"{len(tests)} tests passed")

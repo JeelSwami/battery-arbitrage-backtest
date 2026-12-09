@@ -7,8 +7,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 from forecast import (  # noqa: E402
-    brier_score, brier_skill_score, forecast_climatology, forecast_frequency,
-    forecast_persistence, murphy_decomposition,
+    bootstrap_skill_interval, brier_score, brier_skill_score, forecast_climatology,
+    forecast_frequency, forecast_hourly_climatology, forecast_persistence, murphy_decomposition,
 )
 
 
@@ -62,7 +62,8 @@ def test_forecasts_do_not_look_ahead():
 
     def forecasts(o):
         clim = forecast_climatology(o, window=200)
-        return clim, forecast_persistence(o), forecast_frequency(o, weekend, clim[:, 0])
+        return (clim, forecast_hourly_climatology(o, weekend, window=200), forecast_persistence(o),
+                forecast_frequency(o, weekend, clim[:, 0]))
 
     for a, b in zip(forecasts(outcomes), forecasts(changed)):
         assert np.array_equal(a[:cut + 1], b[:cut + 1], equal_nan=True)
@@ -78,6 +79,30 @@ def test_frequency_forecast_matches_hand_calculation():
     p = forecast_frequency(outcomes, weekend, clim)
     assert abs(p[28, 12] - 5.2 / 30) < 1e-12
     assert abs(p[28, 3] - 0.2 / 30) < 1e-12
+
+
+def test_hourly_climatology_matches_hand_calculation():
+    # 14 earlier days, alternating working day and weekend. Hour 13 was negative
+    # on 3 of the 7 weekend days and on none of the working days.
+    outcomes = np.zeros((15, 24))
+    weekend = (np.arange(15) % 2) == 0
+    outcomes[[0, 2, 4], 13] = 1.0
+    p = forecast_hourly_climatology(outcomes, weekend, window=14)
+    assert abs(p[14, 13] - 3 / 7) < 1e-12   # day 14 is a weekend day
+    assert p[14, 5] == 0.0
+
+
+def test_bootstrap_interval_brackets_a_clear_skill():
+    # A forecast that knows the true probability beats a constant reference;
+    # the interval must contain the point estimate and lie above zero.
+    rng = np.random.default_rng(3)
+    truth = rng.choice([0.02, 0.4], size=20000, p=[0.9, 0.1])
+    o = (rng.random(20000) < truth).astype(float)
+    ref = np.full(20000, o.mean())
+    blocks = np.arange(20000) // 168
+    lo, hi = bootstrap_skill_interval((truth - o) ** 2, (ref - o) ** 2, blocks)
+    skill = brier_skill_score(truth, ref, o)
+    assert 0.0 < lo < skill < hi
 
 
 if __name__ == "__main__":

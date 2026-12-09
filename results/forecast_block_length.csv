@@ -1,0 +1,5 @@
+reference,block,skill,lo95,hi95
+climatology,week,0.171,0.112,0.226
+climatology,four_weeks,0.171,0.078,0.248
+hourly_climatology,week,0.075,0.029,0.12
+hourly_climatology,four_weeks,0.075,0.015,0.132
