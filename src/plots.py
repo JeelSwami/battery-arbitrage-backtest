@@ -1,4 +1,4 @@
-"""Figures for the backtest. Run after backtest.py:  python src/plots.py"""
+"""Figures for the backtest and the forecast. Run after backtest.py and forecast.py:  python src/plots.py"""
 
 from pathlib import Path
 
@@ -71,8 +71,68 @@ def hourly_profile() -> None:
     plt.close(fig)
 
 
+def forecast_calibration() -> None:
+    """Reliability diagram of the frequency forecast, with the number of forecasts per bin."""
+    t = pd.read_csv(RESULTS / "forecast_calibration.csv")
+    t = t[t["n"] > 0]
+    fig, (ax, axn) = plt.subplots(2, 1, figsize=(6.0, 7.0), sharex=True,
+                                  gridspec_kw={"height_ratios": [4, 1], "hspace": 0.1})
+    ax.plot([0, 1], [0, 1], color=MUTED, linewidth=1, linestyle=(0, (4, 3)))
+    ax.annotate("perfect calibration", (0.985, 0.93), ha="right", va="top", fontsize=8.5, color=INK2)
+    ax.plot(t["mean_forecast"], t["observed_frequency"], color=BLUE, linewidth=2,
+            marker="o", markersize=7, markeredgecolor=SURFACE, markeredgewidth=1.5)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.set_ylabel("Observed share of negative prices")
+    ax.set_title("Calibration of the frequency forecast, 2020 to 2025",
+                 loc="left", fontsize=11, color=INK)
+    mid = (t["bin_low"] + t["bin_high"]) / 2
+    axn.bar(mid, t["n"], width=0.085, color=BLUE, linewidth=0)
+    axn.set_yscale("log")
+    axn.set_ylabel("Forecasts")
+    axn.set_xlabel("Forecast probability of a negative price")
+    axn.set_xticks(np.linspace(0, 1, 11))
+    axn.grid(axis="x", visible=False)
+    for x, n in zip(mid, t["n"]):
+        axn.annotate(f"{n:,}", (x, n), xytext=(0, 2), textcoords="offset points",
+                     ha="center", fontsize=7.5, color=INK2)
+    axn.set_ylim(10, t["n"].max() * 6)
+    fig.savefig(FIGS / "fig3_forecast_calibration.png", bbox_inches="tight")
+    plt.close(fig)
+
+
+def forecast_skill_by_year() -> None:
+    """Brier skill score of the frequency forecast against climatology, with 95 % intervals."""
+    s = pd.read_csv(RESULTS / "forecast_scores.csv")
+    s = s[(s["forecast"] == "frequency") & (s["period"] != "2020-2025")]
+    x = np.arange(len(s))
+    skill = s["skill_vs_climatology"].to_numpy()
+    lo, hi = s["skill_lo95"].to_numpy(), s["skill_hi95"].to_numpy()
+    fig, ax = plt.subplots(figsize=(8.2, 4.2))
+    ax.axhline(0, color=MUTED, linewidth=1)
+    ax.vlines(x, lo, hi, color=BLUE, linewidth=2)
+    ax.plot(x, skill, linestyle="none", marker="o", markersize=8, color=BLUE,
+            markeredgecolor=SURFACE, markeredgewidth=1.5)
+    ax.annotate(f"{skill[-1]:.2f}", (x[-1], skill[-1]), xytext=(10, 0), textcoords="offset points",
+                va="center", fontsize=8.5, color=INK2)
+    ax.annotate("no better than climatology", (x[-1] - 0.5, 0), xytext=(0, -11),
+                textcoords="offset points", ha="center", fontsize=8.5, color=INK2)
+    ax.set_xticks(x, s["period"])
+    ax.set_xlim(-0.5, len(s) - 0.5)
+    ax.set_ylabel("Brier skill score against climatology")
+    ax.set_title("Skill of the frequency forecast by year, with 95 % intervals",
+                 loc="left", fontsize=11, color=INK)
+    ax.grid(axis="x", visible=False)
+    fig.tight_layout()
+    fig.savefig(FIGS / "fig4_forecast_skill_by_year.png")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     FIGS.mkdir(exist_ok=True)
     revenue_by_strategy()
     hourly_profile()
+    if (RESULTS / "forecast_scores.csv").exists():
+        forecast_calibration()
+        forecast_skill_by_year()
     print("figures written to", FIGS)
