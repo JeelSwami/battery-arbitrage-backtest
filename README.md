@@ -2,7 +2,7 @@
 
 How much could a grid battery have earned by buying cheap hours and selling expensive ones on the German day-ahead market, and how much of that survives when the battery cannot see the future?
 
-This repository answers both questions with public price data for 2019 to 2025, a small optimisation model, and three strategies that range from an upper bound to a rule a wall clock could follow. A second part forecasts the probability of negative prices and scores the forecast with the Brier score.
+This repository answers both questions with public price data for 2019 to 2025, a small optimisation model, and three strategies that range from an upper bound to a rule a wall clock could follow. A second part forecasts the probability of negative prices and scores the forecast with the Brier score. A third part trains a price forecast, tests it walk-forward and lets it trade: in 2025 it recovered between 48 % and 65 % of what persistence left behind.
 
 ![Annual day-ahead arbitrage revenue of a 1 MW / 2 MWh battery by strategy, 2019 to 2025](figures/fig1_revenue_by_strategy.png)
 
@@ -123,6 +123,49 @@ In the decomposition of Murphy [2] the calibration error is small (reliability 0
 
 **Validation.** Nine tests cover the forecasts and their scoring. The Brier score and both rule-based forecasts are checked against hand calculations, the three terms of the decomposition add up to the Brier score when each bin holds one forecast value, the expected score is smallest at the true probability, and the bootstrap interval brackets a known skill. One test changes the data after a cut-off day and confirms that no forecast up to that day moves, which rules out look-ahead.
 
+## A price forecast that trades
+
+Persistence left 16 % of the 2025 optimum on the table. This part trains a price forecast, lets it schedule the battery, and measures how much of that gap comes back.
+
+![Share of the perfect-foresight optimum captured per year by persistence and by two price forecasts, 2021 to 2025](figures/fig5_price_forecast_capture.png)
+
+**Model.** LEAR, the lasso-estimated autoregression that Lago et al. [12] recommend as the simple model any new method has to beat. There is one linear model per hour of the day. Its inputs are the 24 prices of each of the days D-1, D-2, D-3 and D-7 and the weekday. Prices are centred on the median, scaled by the median absolute deviation and passed through arcsinh, which copes with spikes and negative values. The lasso penalty is chosen by the Akaike criterion inside each training window.
+
+Two versions are run. *Prices* uses the inputs above and nothing else. *Fundamentals* adds the day-ahead forecasts of load, wind and solar that SMARD publishes for DE-LU, for the days D, D-1 and D-7.
+
+**Walk-forward test.** For every day from 1 January 2021 to 31 December 2025 the model is refitted on the 728 days before it and forecasts the next 24 prices. That makes 1,826 refits per version and no forecast ever sees its own day. The window, the lags and the transformation were fixed before the first run and nothing was tuned on the test years. 2019 and 2020 are training data only.
+
+**Trading.** The optimiser from the backtest builds a schedule on the forecast, and the schedule is settled at the real prices. The forecast trades exactly the days persistence trades, so the revenues can be compared euro for euro.
+
+| Year | Optimum (EUR) | Persistence | Prices | Fundamentals | Gap recovered, prices | Gap recovered, fundamentals |
+|------|--------------:|------------:|-------:|-------------:|----------------------:|----------------------------:|
+| 2021 | 51,071 | 74 % | 83 % | 89 % | 33 % (22 to 44) | 56 % (49 to 63) |
+| 2022 | 123,187 | 78 % | 85 % | 89 % | 29 % (20 to 37) | 49 % (43 to 55) |
+| 2023 | 65,725 | 79 % | 88 % | 89 % | 42 % (35 to 49) | 47 % (39 to 54) |
+| 2024 | 77,155 | 82 % | 90 % | 93 % | 42 % (33 to 49) | 59 % (49 to 67) |
+| 2025 | 86,061 | 84 % | 92 % | 95 % | 48 % (41 to 54) | 65 % (58 to 72) |
+| 2021 to 2025 | 403,199 | 80 % | 87 % | 91 % | 37 % (33 to 41) | 54 % (51 to 57) |
+
+The three middle columns give revenue as a share of the optimum. "Gap recovered" is (model - persistence) / (optimum - persistence). The brackets are 95 % intervals from a bootstrap that resamples whole calendar weeks 2,000 times.
+
+**In 2025 the forecast with fundamentals recovered 65 % of the gap.** It earned 81,410 euros against 72,650 for persistence and 86,061 for perfect foresight, which is 94.6 % of the optimum. Of the 16 points persistence missed, about 10 came back and about 5 remain.
+
+**Past prices alone recovered 48 %.** That version earned 79,071 euros, 91.9 % of the optimum, and it needs no data beyond the price series already in this repository.
+
+**The forecast error fell by half, and the revenue gain is smaller than that suggests.** The mean absolute error in 2025 was 25.5 EUR/MWh for yesterday's prices, 18.0 for the prices model and 12.8 for the fundamentals model. A battery only needs the cheap and the dear hours in the right order, and yesterday's curve already gets most of that order right. Hirsch and Ziel [16] make the same point when they warn against ranking forecasts by battery profit.
+
+**What this result does not settle.**
+
+- The wind and solar forecasts may not have existed at auction time. Regulation (EU) 543/2013 [20] obliges the transmission system operators to publish them by 18:00 on the day before delivery, and the auction closes at 12:00. SMARD's handbook [21] repeats that deadline and does not say when the values were in fact published. The load forecast is due two hours before the auction closes. A trader has commercial weather-based forecasts in the morning, so the fundamentals result shows what such inputs are worth. The prices version has no timing problem, which makes 48 % the safe figure and 65 % the one that depends on this assumption. Lago et al. [12] use the same kind of day-ahead forecasts in their German benchmark.
+- SMARD may hold revised values. The load forecast is republished when it changes by 10 % or more [21], so the stored series is not guaranteed to be the first vintage.
+- One model family was run, with one window length. Lago et al. average four windows and also test a neural network. Their ensemble beat their best single model, so there is probably more to gain.
+- Gas and carbon prices are absent because SMARD does not carry them. The lagged prices pick up their level with a delay, which shows in 2022.
+- The schedule treats the forecast as certain. A schedule built on a predictive distribution could do better on days when the order of the hours is in doubt [17].
+- Since 1 October 2025 the auction clears in quarter-hours. Everything here is hourly, as in the backtest.
+- Where SMARD has no load forecast (8 days between February 2022 and August 2023), the value for the same hour a week earlier is used.
+
+**Validation.** Five tests cover this part. One checks that each input row holds earlier prices and the forecasts for its own day and nothing later. One replaces all data after a cut-off day and confirms that the forecasts before it stay identical, which rules out look-ahead. One checks that the model recovers a known linear relation in synthetic data. The other two check the arithmetic of the recovered share and the set of traded days. As a cross-check, the optimum recomputed here equals the first table to the euro in every year. Persistence differs from it by 2 to 7 euros a year (72,650 against 72,657 in 2025), because on days with tied prices the solver can return a different, equally good schedule depending on the SciPy version.
+
 ## How this compares with published work
 
 **Storage arbitrage without a forecast.** Sioshansi et al. [13] studied a price-taking storage device in the PJM market from 2002 to 2007. A dispatch optimised on the previous two weeks of prices captured about 85 % or more of the perfect-foresight value in each year, for a device with 12 hours of storage and 80 % round-trip efficiency. Zheng and Xu [14] report for the New York market that the accuracy of the price forecast matters most for storage of less than four hours, while storage of more than twelve hours reaches more than 80 % of the perfect-forecast utilisation with naive day-ahead predictions. The battery here stores two hours, the short end where forecasts matter, and its persistence result of 66 % to 84 % is in line with both studies.
@@ -150,10 +193,13 @@ python tests/test_backtest.py # seven tests for the optimiser and the data
 python tests/test_forecast.py # nine tests for the forecasts and their scoring
 python src/backtest.py        # writes results/metrics.csv and results/sensitivity.csv
 python src/forecast.py        # writes results/forecast_scores.csv
+python src/fetch_fundamentals.py   # downloads SMARD forecasts to data/ (already included)
+python tests/test_price_forecast.py # five tests for the price forecast
+python src/price_forecast.py        # writes results/price_forecast_metrics.csv
 python src/plots.py           # writes the figures
 ```
 
-The backtest solves about 2,500 small optimisation problems for the main table and about 2,900 more for the sensitivity table. The whole run takes about half a minute on a laptop, and the forecast scoring a few seconds.
+The backtest solves about 2,500 small optimisation problems for the main table and about 2,900 more for the sensitivity table. The whole run takes about half a minute on a laptop, and the forecast scoring a few seconds. The price forecast refits 24 models for each of 1,826 days in two versions. One day of the larger version takes about 1.3 seconds on one core, so the script spreads the work over all cores and needs several minutes.
 
 ## Repository structure
 
@@ -163,11 +209,13 @@ battery-arbitrage-backtest/
 │   ├── fetch_prices.py   price download with retry
 │   ├── backtest.py       optimiser and the three strategies
 │   ├── forecast.py       probability of negative prices, Brier score, calibration
+│   ├── fetch_fundamentals.py  download of the load, wind and solar forecasts
+│   ├── price_forecast.py walk-forward price forecast and its trading test
 │   └── plots.py          figures
 ├── tests/                tests for the optimiser, the data and the forecast
-├── data/                 day-ahead prices, one CSV per year
+├── data/                 day-ahead prices, one CSV per year, and the SMARD forecasts
 ├── results/              metrics, sensitivity, hourly price profile, forecast scores
-└── figures/              the four charts above
+└── figures/              the five charts above
 ```
 
 ## References
@@ -197,7 +245,12 @@ Electricity prices and storage
 18. J. B. Wessel, S. Allen, Towards calibrated probabilistic forecasts for events of interest via outcome-conditional recalibration, [arXiv:2610.10076](https://arxiv.org/abs/2610.10076) (2026).
 19. A. Lipiecki, N. Kourentzes, R. Weron, Stealing profits: Spread-based temporal hierarchy forecasting for day-ahead electricity markets, [arXiv:2609.23223](https://arxiv.org/abs/2609.23223) (2026).
 
-How the references were checked: the bibliographic data of [1] to [13] and [15] against Crossref, and of [14] and [16] to [19] against arXiv, in December 2026. The statement about [13] rests on the full text. The statements about [3] to [7], [9] to [12] and [14] to [19] rest on the abstracts. References [14] and [16] to [19] are preprints.
+Data rules
+
+20. Commission Regulation (EU) No 543/2013 on submission and publication of data in electricity markets, Articles 6 and 14. [EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32013R0543)
+21. Bundesnetzagentur, SMARD Benutzerhandbuch, version of November 2026, sections 1.2 and 2.2. [smard.de](https://www.smard.de/home/benutzerhandbuch)
+
+How the references were checked: the bibliographic data of [1] to [13] and [15] against Crossref, and of [14] and [16] to [19] against arXiv, in December 2026. The statement about [13] rests on the full text. The statements about [3] to [7], [9] to [12] and [14] to [19] rest on the abstracts. References [14] and [16] to [19] are preprints. The statements about the model of [12] rest on the full text of its arXiv version (2008.08004), and those about [20] and [21] on the documents themselves.
 
 Published negative-price hours (Bundesnetzagentur press releases on SMARD data)
 
@@ -210,6 +263,6 @@ Published negative-price hours (Bundesnetzagentur press releases on SMARD data)
 
 ## Data and licence
 
-Price data: Bundesnetzagentur | SMARD.de, CC BY 4.0, retrieved through the Energy-Charts API (Fraunhofer ISE). Code, text and figures: CC BY-NC 4.0, see [LICENSE](LICENSE).
+Price data: Bundesnetzagentur | SMARD.de, CC BY 4.0, retrieved through the Energy-Charts API (Fraunhofer ISE). Load, wind and solar forecasts: Bundesnetzagentur | SMARD.de, CC BY 4.0, retrieved from SMARD directly. Code, text and figures: CC BY-NC 4.0, see [LICENSE](LICENSE).
 
 This is a personal educational project. It is not affiliated with any company and it is not investment advice.

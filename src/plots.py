@@ -134,6 +134,37 @@ def forecast_skill_by_year() -> None:
     plt.close(fig)
 
 
+def price_forecast_capture() -> None:
+    """Share of the perfect-foresight optimum captured per year, by what the schedule was built on."""
+    m = pd.read_csv(RESULTS / "price_forecast_metrics.csv")
+    m = m[~m["period"].str.contains("-")]
+    x = np.arange(len(m))
+    series = [("persistence_capture", "Persistence (yesterday's schedule)", ORANGE),
+              ("prices_capture", "Forecast from past prices", AQUA),
+              ("fundamentals_capture", "Forecast with load, wind and solar forecasts", BLUE)]
+    fig, ax = plt.subplots(figsize=(8.2, 4.4))
+    ax.axhline(100, color=MUTED, linewidth=1)
+    ax.annotate("perfect foresight", (x[0], 100), xytext=(0, -11), textcoords="offset points",
+                fontsize=8.5, color=INK2)
+    for col, label, colour in series:
+        share = 100 * m[col].to_numpy()
+        ax.plot(x, share, marker="o", markersize=7, linewidth=2, color=colour,
+                markeredgecolor=SURFACE, markeredgewidth=1.5, label=label)
+        ax.annotate(f"{share[-1]:.0f} %", (x[-1], share[-1]), xytext=(9, 0), textcoords="offset points",
+                    va="center", fontsize=8.5, color=INK2)
+    ax.set_xticks(x, m["period"])
+    ax.set_xlim(-0.3, len(m) - 0.6)
+    ax.set_ylim(60, 102)
+    ax.set_ylabel("Share of the optimum captured, %")
+    ax.set_title("What a price forecast adds to the battery schedule, walk-forward test",
+                 loc="left", fontsize=11, color=INK)
+    ax.grid(axis="x", visible=False)
+    ax.legend(frameon=False, fontsize=8.5, loc="lower right")
+    fig.tight_layout()
+    fig.savefig(FIGS / "fig5_price_forecast_capture.png")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     FIGS.mkdir(exist_ok=True)
     revenue_by_strategy()
@@ -141,4 +172,6 @@ if __name__ == "__main__":
     if (RESULTS / "forecast_scores.csv").exists():
         forecast_calibration()
         forecast_skill_by_year()
+    if (RESULTS / "price_forecast_metrics.csv").exists():
+        price_forecast_capture()
     print("figures written to", FIGS)
