@@ -2,7 +2,7 @@
 
 How much could a grid battery have earned by buying cheap hours and selling expensive ones on the German day-ahead market, and how much of that survives when the battery cannot see the future?
 
-This repository answers both questions with public price data for 2019 to 2025, a small optimisation model, and three strategies that range from an upper bound to a rule a wall clock could follow. A second part forecasts the probability of negative prices and scores the forecast with the Brier score. A third part trains a price forecast, tests it walk-forward and lets it trade: in 2025 it recovered between 48 % and 65 % of what persistence left behind.
+This repository answers both questions with public price data for 2019 to 2025 and a small optimisation model. Three strategies are compared, from an upper bound to a fixed clock rule. A second part forecasts the probability of negative prices and scores the forecast with the Brier score. A third part tests a price forecast walk-forward and lets it trade: in 2025 it recovered between 48 % and 65 % of what persistence left behind.
 
 ![Annual day-ahead arbitrage revenue of a 1 MW / 2 MWh battery by strategy, 2019 to 2025](figures/fig1_revenue_by_strategy.png)
 
@@ -20,13 +20,13 @@ Revenue in euros per year for a 1 MW / 2 MWh battery with 86 % round-trip effici
 | 2024 | 77,155 | 63,433 | 38,652 | 82 % | 457 | 111.2 |
 | 2025 | 86,061 | 72,657 | 48,346 | 84 % | 573 | 124.1 |
 
-Three things stand out.
+The table shows the following.
 
-**The prize grew more than fourfold.** The upper bound rose from about 19,000 euros per megawatt in 2019 to about 86,000 in 2025. The 2022 peak belongs to the gas crisis; the level after it is what stayed.
+**The upper bound grew more than fourfold.** The upper bound rose from about 19,000 euros per megawatt in 2019 to about 86,000 in 2025. The 2022 peak belongs to the gas crisis; the level after it is what stayed.
 
-**The market became easier to read.** A battery that copies yesterday's optimal schedule, with no forecast at all, captured 66 % of the optimum in 2019 and 84 % in 2025. The daily price shape repeats more reliably than it used to.
+**Yesterday's schedule captures a growing share of the optimum.** A battery that copies yesterday's optimal schedule, with no forecast at all, captured 66 % of the optimum in 2019 and 84 % in 2025. The daily price shape repeats more reliably than it used to.
 
-**A clock is now a strategy.** Charging from 12:00 to 14:00 and selling from 19:00 to 21:00 earned 19 % of the optimum in 2019 and 56 % in 2025. The reason is visible in the average price shape: solar generation has carved a midday dip into the curve.
+**A fixed clock rule earned 56 % of the optimum in 2025.** Charging from 12:00 to 14:00 and selling from 19:00 to 21:00 earned 19 % of the optimum in 2019 and 56 % in 2025. The average price shape shows why: solar generation lowers midday prices.
 
 ![Average hourly day-ahead price by hour of day for 2019, 2023 and 2025](figures/fig2_hourly_price_profile.png)
 
@@ -39,10 +39,10 @@ Three things stand out.
 **Strategies.**
 
 1. *Perfect foresight.* For each day, a mixed-integer programme finds the schedule that maximises revenue on the actual prices. A binary variable per hour forbids charging and discharging at the same time, which matters when prices are negative. This is an upper bound, since a real bidder does not know the prices in advance.
-2. *Persistence.* The schedule that was optimal yesterday is executed today and settled at today's prices. Nothing about today is used, so there is no look-ahead. Days with a clock change (23 or 25 hours) are not traded.
+2. *Persistence.* The schedule that was optimal yesterday is executed today and settled at today's prices. Nothing about today is used, so there is no look-ahead. Days with a clock change (23 or 25 hours), the day after each, and 1 January are not traded, which is five days a year.
 3. *Clock rule.* Charge at full power from 12:00 to 14:00, deliver the stored energy from 19:00 to 21:00, every day.
 
-**Validation.** Seven tests cover the backtest. Six check the optimiser against cases with a known answer: flat prices earn nothing, a two-level price day matches a hand calculation of 180 euros, efficiency losses reduce revenue, charging and discharging never overlap, and the state of charge stays within its limits. The seventh checks the data: the negative-price hours counted here equal the figures the Bundesnetzagentur published for each year from 2019 to 2025 (211, 298, 139, 69, 301, 457, 573; sources below). The annual mean prices for 2021 to 2025 also agree with the published values to the cent.
+**Validation.** Seven tests cover the backtest. Six check the optimiser: flat prices earn nothing, a two-level price day matches a hand calculation of 180 euros, efficiency losses reduce revenue, charging and discharging never overlap, the state of charge stays within its limits, and the optimum is never below the clock rule. The seventh checks the data: the negative-price hours counted here equal the figures the Bundesnetzagentur published for each year from 2019 to 2025 (211, 298, 139, 69, 301, 457, 573; sources below). The annual mean prices for 2021 to 2025 also agree with the published values to the cent.
 
 One detail decided the 2025 count. In three hours of that autumn the four quarter-hour prices average -0.0025 EUR/MWh. SMARD's hourly series lists them as 0.00, and without rounding to the cent they would count as negative and give 576 hours. For October to December 2025 the hourly values used here were compared with SMARD's own hourly series: over 2,209 hours the largest difference is 0.005 EUR/MWh.
 
@@ -59,7 +59,7 @@ The level of revenue depends on the assumptions. The two findings do not: in eve
 
 ## A probabilistic forecast, scored
 
-The strategies above replay a schedule. This part asks a narrower question and grades the answer: before the day begins, how likely is a negative price in a given hour?
+The strategies above replay a schedule. This part asks a narrower question and grades the answer: the probability, before the day begins, of a negative price in a given hour.
 
 **Event.** The day-ahead price in hour h of day D is below zero. A forecast is a probability for that event, built only from the prices of earlier days.
 
@@ -68,7 +68,7 @@ The strategies above replay a schedule. This part asks a narrower question and g
 1. *Climatology.* The share of negative hours over the previous 365 days, the same number for every hour. This is the first reference.
 2. *Hourly climatology.* The share of negative prices in the same hour and day type (working day or weekend) over the previous 365 days. This is the second, stricter reference, because it already knows the daily and weekly pattern.
 3. *Persistence.* Yesterday's outcome in the same hour, stated as 0 or 1.
-4. *Frequency.* The share of negative prices in the same hour over the previous 28 days of the same day type, pulled towards climatology by two pseudo-days so that it never says exactly 0 or 1.
+4. *Frequency.* The share of negative prices in the same hour on the days of the same type among the previous 28 days, pulled towards climatology by two pseudo-days so that it never says exactly 0 or 1.
 
 The 28 days and the two pseudo-days were fixed before the first run and were not tuned afterwards. 2019 is the warm-up year. Scoring covers 2020 to 2025: 52,320 hours, of which 3.4 % had a negative price.
 
@@ -91,7 +91,7 @@ Skill of the frequency forecast by year, with 95 % intervals:
 |------|-------------------------------:|--------------------:|---------------------------:|
 | 2020 | 3.3 % | 0.02 (-0.07 to 0.08) | -0.03 (-0.11 to 0.04) |
 | 2021 | 1.5 % | -0.02 (-0.15 to 0.08) | -0.05 (-0.12 to 0.03) |
-| 2022 | 0.8 % | -0.03 (-0.14 to 0.00) | -0.04 (-0.12 to -0.01) |
+| 2022 | 0.8 % | -0.032 (-0.142 to -0.002) | -0.04 (-0.12 to -0.01) |
 | 2023 | 3.4 % | 0.05 (-0.05 to 0.13) | 0.02 (-0.07 to 0.09) |
 | 2024 | 5.2 % | 0.23 (0.14 to 0.30) | 0.11 (0.03 to 0.18) |
 | 2025 | 6.4 % | 0.35 (0.22 to 0.46) | 0.20 (0.08 to 0.32) |
@@ -102,9 +102,9 @@ Skill of the frequency forecast by year, with 95 % intervals:
 
 **The forecast has skill only in the last two years.** Against the hourly climatology the skill is 0.11 in 2024 and 0.20 in 2025. In 2020, 2021 and 2023 the interval includes zero, so the forecast cannot be told apart from the reference. In 2022, a year with 69 negative hours, it scored slightly worse than both references. Two published results put this in context. For rare events the uncertainty of the skill score is large and many forecasts are needed to establish skill [6]. A forecast that departs from climatology without information has an expected skill below zero, so a small negative value is weak evidence in either direction [4].
 
-**A confident wrong answer is expensive.** Persistence is right about most hours. Its Brier score is still worse than climatology in five of the six years, because a miss stated with certainty costs the full squared error of 1.
+**Persistence scores worse than climatology in five of the six years.** Persistence is right about most hours. Its Brier score is still worse than climatology in five of the six years, because a miss stated with certainty costs the full squared error of 1.
 
-**Calibration.** A forecast is calibrated when events given a probability of 30 % occur 30 % of the time. The figure below groups the frequency forecasts into ten probability bins. The vertical bars are 95 % intervals of the observed share from the same block bootstrap, following the argument of Bröcker and Smith [9] that a reliability diagram cannot be read without its sampling uncertainty.
+**Calibration.** A forecast is calibrated when events given a probability of 30 % occur 30 % of the time. The figure below groups the frequency forecasts into ten probability bins, of which the highest is empty. The vertical bars are 95 % intervals of the observed share from the same block bootstrap, following the argument of Bröcker and Smith [9] that a reliability diagram cannot be read without its sampling uncertainty.
 
 ![Reliability diagram of the frequency forecast: observed share of negative prices against forecast probability in ten bins, with 95 % intervals and the number of forecasts in each bin](figures/fig3_forecast_calibration.png)
 
@@ -116,7 +116,7 @@ In the decomposition of Murphy [2] the calibration error is small (reliability 0
 
 - It uses past prices only. The wind and solar forecasts that are public before the auction, the load forecast and the weather are absent.
 - Public holidays are treated as working days, although their prices look like a Sunday's.
-- The forecast is scored and is not yet used to trade. Connecting it to the battery schedule is the next step.
+- The probability forecast is scored and is not used to trade. Connecting it to the battery schedule is still open.
 - The length of the bootstrap blocks matters. With blocks of four weeks instead of one, the 2020 to 2025 interval of the skill against climatology widens from (0.11, 0.23) to (0.08, 0.25). Against hourly climatology it widens from (0.03, 0.12) to (0.015, 0.13). The lower end stays above zero in both cases.
 - The reliability diagram uses ten fixed bins. Dimitriadis et al. [11] show that such diagrams change with the binning and propose a method without that choice, which is not implemented here.
 - Days with a clock change are neither scored nor used as history.
@@ -125,7 +125,7 @@ In the decomposition of Murphy [2] the calibration error is small (reliability 0
 
 ## A price forecast that trades
 
-Persistence left 16 % of the 2025 optimum on the table. This part trains a price forecast, lets it schedule the battery, and measures how much of that gap comes back.
+Persistence missed 16 % of the 2025 optimum. This part trains a price forecast, lets it schedule the battery, and measures how much of that gap comes back.
 
 ![Share of the perfect-foresight optimum captured per year by persistence and by two price forecasts, 2021 to 2025](figures/fig5_price_forecast_capture.png)
 
@@ -133,14 +133,14 @@ Persistence left 16 % of the 2025 optimum on the table. This part trains a price
 
 Two versions are run. *Prices* uses the inputs above and nothing else. *Fundamentals* adds the day-ahead forecasts of load, wind and solar that SMARD publishes for DE-LU, for the days D, D-1 and D-7.
 
-**Walk-forward test.** For every day from 1 January 2021 to 31 December 2025 the model is refitted on the 728 days before it and forecasts the next 24 prices. That makes 1,826 refits per version and no forecast ever sees its own day. The window, the lags and the transformation were fixed before the first run and nothing was tuned on the test years. 2019 and 2020 are training data only.
+**Walk-forward test.** For every day from 1 January 2021 to 31 December 2025 the model is refitted on the 728 days before it (724 to 727 for the first four days, because the lags need a week of history) and forecasts the next 24 prices. That makes 1,826 refits per version and no forecast ever sees its own day. The window, the lags and the transformation were fixed before the first run and nothing was tuned on the test years. 2019 and 2020 are training data only.
 
 **Trading.** The optimiser from the backtest builds a schedule on the forecast, and the schedule is settled at the real prices. The forecast trades exactly the days persistence trades, so the revenues can be compared euro for euro.
 
 | Year | Optimum (EUR) | Persistence | Prices | Fundamentals | Gap recovered, prices | Gap recovered, fundamentals |
 |------|--------------:|------------:|-------:|-------------:|----------------------:|----------------------------:|
-| 2021 | 51,071 | 74 % | 83 % | 89 % | 33 % (22 to 44) | 56 % (49 to 63) |
-| 2022 | 123,187 | 78 % | 85 % | 89 % | 29 % (20 to 37) | 49 % (43 to 55) |
+| 2021 | 51,071 | 74 % | 83 % | 88 % | 33 % (22 to 44) | 56 % (49 to 63) |
+| 2022 | 123,187 | 78 % | 84 % | 89 % | 29 % (20 to 37) | 49 % (43 to 55) |
 | 2023 | 65,725 | 79 % | 88 % | 89 % | 42 % (35 to 49) | 47 % (39 to 54) |
 | 2024 | 77,155 | 82 % | 90 % | 93 % | 42 % (33 to 49) | 59 % (49 to 67) |
 | 2025 | 86,061 | 84 % | 92 % | 95 % | 48 % (41 to 54) | 65 % (58 to 72) |
@@ -172,7 +172,7 @@ The three middle columns give revenue as a share of the optimum. "Gap recovered"
 
 **Negative prices.** Prokhorov and Dreisbach [15] rebuilt German-Luxembourg day-ahead supply curves with more renewable generation and found that negative clearing prices become gradually more frequent if support schemes and auction design stay unchanged. The published counts used here show that rise: 211 hours in 2019 and 573 in 2025.
 
-**Forecasting and trading.** The forecast in this repository is a baseline. Lago et al. [12] review day-ahead price forecasting, publish an open benchmark, and argue that new methods should be tested over several years, against simple models that perform well, and with tests of significance. Uniejewski and Taylor [17] build probabilistic forecasts of German day-ahead prices that handle negative values and find that they improve a battery arbitrage strategy over a point-forecast benchmark. Wessel and Allen [18] recalibrate predictive distributions so that the probability of a negative price is calibrated, which is the weakness the reliability diagram above shows between 10 % and 30 %. Hirsch and Ziel [16] warn that ranking forecasts by the profit of a simple battery strategy can mislead. Lipiecki et al. [19] argue that for battery arbitrage the intraday price spread is a more relevant target than the hourly price. The last two points bear on the next step named above, which is to let the forecast trade.
+**Forecasting and trading.** The price forecast in this repository is a baseline. Lago et al. [12] review day-ahead price forecasting and publish an open benchmark. They argue that new methods should be tested over several years and against simple models that perform well, with tests of significance. Uniejewski and Taylor [17] build probabilistic forecasts of German day-ahead prices that handle negative values and find that they improve a battery arbitrage strategy over a point-forecast benchmark. Wessel and Allen [18] recalibrate predictive distributions so that the probability of a negative price is calibrated, which is the weakness the reliability diagram above shows between 10 % and 30 %. Hirsch and Ziel [16] warn that ranking forecasts by the profit of a simple battery strategy can mislead. Lipiecki et al. [19] argue that for battery arbitrage the intraday price spread is a more relevant target than the hourly price. The last two points bear on the trading test above and on the step still open, which is to let the probability forecast trade.
 
 ## What this does not show
 
@@ -182,7 +182,7 @@ The revenue numbers are a ceiling on one revenue stream, and the model leaves ou
 - The battery is a price taker. Its own trades do not move the price, which holds for 1 MW and fails for a fleet.
 - Degradation, grid fees, taxes, levies and financing costs are not included, so revenue is not profit.
 - Each day is optimised alone, with no energy carried overnight.
-- Perfect foresight is unattainable. The persistence result is the more honest guide, and a real forecast should land between the two.
+- Perfect foresight is unattainable. The persistence result is the more realistic guide, and the two price forecasts above land between it and the optimum.
 
 ## Reproducing the results
 
@@ -193,7 +193,7 @@ python tests/test_backtest.py # seven tests for the optimiser and the data
 python tests/test_forecast.py # nine tests for the forecasts and their scoring
 python src/backtest.py        # writes results/metrics.csv and results/sensitivity.csv
 python src/forecast.py        # writes results/forecast_scores.csv
-python src/fetch_fundamentals.py   # downloads SMARD forecasts to data/ (already included)
+python src/fetch_fundamentals.py   # re-downloads the SMARD forecasts and overwrites data/smard_forecasts_DE-LU.csv; skip it to reproduce the committed results
 python tests/test_price_forecast.py # five tests for the price forecast
 python src/price_forecast.py        # writes results/price_forecast_metrics.csv
 python src/plots.py           # writes the figures
